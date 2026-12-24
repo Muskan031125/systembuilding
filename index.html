@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0c13">
+<title>My Three Habits</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#0a0c13;--box:#161b2d;--line:#2a3048;--ink:#fff;--soft:#aab1c6;--g:#a6ff4d;--c:#38e1ff;--o:#ffab40}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:16px 16px 90px}
+header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+h1{font-size:24px}h2{font-size:16px;margin:22px 0 8px}
+.soft{color:var(--soft);font-size:14px}
+button,input{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer;min-height:44px}
+textarea{font:inherit;color:inherit;resize:vertical;width:100%}
+input[type=text],input[type=number],textarea{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:46px;width:100%}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.col{background:var(--box);border:1px solid var(--line);border-radius:16px;padding:12px 4px;text-align:center}
+.col b{display:block;font-size:20px;margin-top:4px}.col span{font-size:13px;font-weight:600}
+.col.on{box-shadow:0 0 16px -2px currentColor;border-color:currentColor}
+.col.on b,.col b{color:var(--ink)}
+.add{display:flex;gap:8px;margin-top:8px}
+.add input{flex:1;min-width:0}
+.go{background:var(--c);color:#06121a;border-radius:12px;padding:0 16px;font-weight:700}
+.tag{border:1px solid var(--line);border-radius:12px;padding:0 12px;color:var(--soft);font-size:14px}
+.tag[aria-pressed=true]{background:var(--o);border-color:var(--o);color:#1b1002;font-weight:700}
+ul{list-style:none}
+li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);min-height:48px}
+li span{flex:1;overflow-wrap:anywhere;padding:8px 0}
+li.done span{color:var(--soft);text-decoration:line-through}
+.tick{width:44px;flex:none;font-size:22px}.del{width:44px;flex:none;color:var(--soft);font-size:20px}
+.week{display:grid;grid-template-columns:70px repeat(7,1fr);gap:4px;align-items:center;font-size:12px;color:var(--soft);text-align:center}
+.week i{height:26px;border-radius:7px;background:var(--box);display:block}
+.week i.today{border:2px solid var(--soft)}
+.week em{font-style:normal;text-align:left}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;max-width:160px;color:var(--soft);min-height:56px}
+nav button[aria-current=page]{color:var(--c);font-weight:700}
+.card{background:var(--box);border-radius:16px;padding:12px}
+.wide{width:100%;background:var(--box);border:1px solid var(--line);border-radius:12px;margin-top:8px}
+[hidden]{display:none!important}
+#sunday{margin-bottom:20px}
+</style>
+</head>
+<body>
+<header><h1 id="title">Today</h1><span class="soft" id="streak"></span></header>
+
+<main id="today">
+  <div id="sunday" hidden>
+    <h2>Growth this week</h2>
+    <div class="card" id="growth"></div>
+    <h2 id="qText" style="white-space:pre-line"></h2>
+    <button type="button" class="wide" id="editQ">Edit my questions</button>
+    <form class="add" data-add="answer"><textarea id="answer" rows="4" placeholder="Write your answer"></textarea><button class="go">Save</button></form>
+  </div>
+  <div class="cols">
+    <button class="col" id="cW" style="color:var(--g)"><span>Workout</span><b></b></button>
+    <button class="col" id="cL" style="color:var(--c)"><span>Learn</span><b></b></button>
+    <button class="col" id="cB" style="color:var(--o)"><span>Build</span><b></b></button>
+  </div>
+  <h2>I learned today</h2>
+  <form class="add" data-add="learn"><input type="text" id="learnIn" placeholder="One line" autocomplete="off"><button class="go">Add</button></form>
+  <ul id="lessons"></ul>
+  <h2>To-do list</h2>
+  <form class="add" data-add="task"><input type="text" id="taskIn" placeholder="New task" autocomplete="off"><button type="button" class="tag" id="isBuild" aria-pressed="false">Build</button><button class="go">Add</button></form>
+  <ul id="tasks"></ul>
+  <h2>This week</h2>
+  <div class="week" id="week"></div>
+</main>
+
+<main id="history" hidden></main>
+
+<main id="settings" hidden>
+  <h2>Build days a week</h2><input type="number" id="days" min="1" max="7">
+  <h2>Sunday questions</h2><textarea id="question" rows="5" placeholder="One question on each line"></textarea>
+  <h2>Backup</h2>
+  <p class="soft">Your entries stay only on this phone. Save a backup often.</p>
+  <button class="wide" id="save">Save backup</button>
+  <button class="wide" id="load">Restore backup</button>
+  <input type="file" id="file" accept="application/json,.json" hidden>
+</main>
+
+<p class="soft" id="warn" role="alert" hidden>Could not save. Phone storage may be full or blocked.</p>
+
+<nav>
+  <button data-tab="today" aria-current="page">Today</button>
+  <button data-tab="history">History</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+
+<script>
+const KEY = "three-habits-v1", $ = id => document.getElementById(id);
+const fresh = () => ({ days: 5, question: "What made me proud?", workout: {}, learn: {}, tasks: [], answer: {} });
+let S = fresh();
+try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); $("warn").hidden = true; } catch (e) { $("warn").hidden = false; } };
+
+const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const date = k => new Date(k + "T12:00");
+const shift = (k, n) => { const d = date(k); d.setDate(d.getDate() + n); return key(d); };
+const today = () => key(new Date());
+const monday = k => shift(k, -((date(k).getDay() + 6) % 7));
+const sunday = k => date(k).getDay() === 0;
+const nice = k => date(k).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+const did = {
+  workout: d => !!S.workout[d],
+  learn: d => !!(S.learn[d] && S.learn[d].length),
+  build: d => S.tasks.some(t => t.build && t.done === d)
+};
+const sum = (k, mon) => [0, 1, 2, 3, 4, 5, 6].filter(i => did[k](shift(mon, i))).length;
+// one missed day is forgiven, two in a row end the streak, Sunday never breaks it
+function streak() {
+  const moved = d => did.workout(d) || did.learn(d) || did.build(d);
+  let n = 0, miss = 0, d = today();
+  if (!moved(d)) d = shift(d, -1);
+  for (let i = 0; i < 3650; i++, d = shift(d, -1)) {
+    if (moved(d)) { n++; miss = 0; } else if (!sunday(d) && ++miss >= 2) break;
+  }
+  return n;
+}
+
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+function btn(text, cls, label, fn) { const b = el("button", text, cls); b.type = "button"; b.setAttribute("aria-label", label); b.onclick = fn; return b; }
+const change = fn => { fn(); save(); draw(); };
+
+function taskRow(t) {
+  const li = el("li", null, t.done ? "done" : "");
+  const tick = btn(t.done ? "✓" : "○", "tick", (t.done ? "Undo " : "Finish ") + t.text, () => change(() => t.done = t.done ? null : today()));
+  if (t.build) tick.style.color = "var(--o)";
+  li.append(tick, el("span", t.text), btn("×", "del", "Remove " + t.text, () => { if (confirm("Remove this task?")) change(() => S.tasks = S.tasks.filter(x => x !== t)); }));
+  return li;
+}
+function lessonRow(d, x) {
+  const li = el("li"); const s = el("span", x);
+  li.append(el("b", "•"), s, btn("×", "del", "Remove " + x, () => { if (confirm("Remove this learning?")) change(() => { S.learn[d].splice(S.learn[d].indexOf(x), 1); }); }));
+  return li;
+}
+
+function draw() {
+  const t = today(), mon = monday(t), sun = sunday(t), n = streak();
+  const tab = document.querySelector("nav [aria-current]").dataset.tab;
+  $("title").textContent = tab === "history" ? "History" : tab === "settings" ? "Settings" : sun ? "Reflection day" : "Today";
+  $("streak").textContent = n + " day streak";
+  for (const m of ["today", "history", "settings"]) $(m).hidden = m !== tab;
+
+  const build = sum("build", mon);
+  const col = (id, text, on) => { $(id).querySelector("b").textContent = text; $(id).classList.toggle("on", on); };
+  col("cW", sun ? "Rest" : did.workout(t) ? "Done" : "To do", !sun && did.workout(t));
+  col("cL", did.learn(t) ? "Done" : "Write", did.learn(t));
+  col("cB", build + " of " + S.days, build >= S.days);
+
+  $("lessons").replaceChildren(...(S.learn[t] || []).map(x => lessonRow(t, x)));
+  const shown = S.tasks.filter(x => !x.done || (sun ? x.done >= mon : x.done === t));
+  $("tasks").replaceChildren(...(shown.length ? shown.map(taskRow) : [el("li", "No tasks yet", "soft")]));
+
+  const w = [el("span"), ..."MTWTFSS".split("").map(c => el("span", c))];
+  for (const [k, name, color] of [["workout", "Workout", "var(--g)"], ["learn", "Learn", "var(--c)"], ["build", "Build", "var(--o)"]]) {
+    w.push(el("em", name));
+    for (let i = 0; i < 7; i++) {
+      const d = shift(mon, i), c = el("i", null, d === t ? "today" : "");
+      if (did[k](d)) c.style.background = color;
+      c.setAttribute("role", "img"); c.setAttribute("aria-label", `${name} ${nice(d)} ${did[k](d) ? "done" : "not done"}`);
+      w.push(c);
+    }
+  }
+  $("week").replaceChildren(...w);
+
+  $("sunday").hidden = !sun;
+  if (sun) {
+    $("growth").replaceChildren(...[["workout", "Workout"], ["learn", "Learn"], ["build", "Build"]].map(([k, name]) => {
+      const now = sum(k, mon), diff = now - sum(k, shift(mon, -7));
+      return el("p", `${name}: ${now} ${now === 1 ? "day" : "days"} (${diff > 0 ? "up " + diff : diff < 0 ? "down " + -diff : "same"})`);
+    }));
+    const learned = [0, 1, 2, 3, 4, 5, 6].flatMap(i => S.learn[shift(mon, i)] || []);
+    if (learned.length) $("growth").append(el("p", "Learned this week:", "soft"), ...learned.map(x => el("p", "• " + x)));
+    $("qText").textContent = S.question;
+    if (document.activeElement !== $("answer")) $("answer").value = S.answer[mon] || "";
+  }
+
+  if (tab === "history") {
+    const days = {};
+    const put = (d, text) => (days[d] = days[d] || []).push(text);
+    Object.keys(S.workout).filter(d => S.workout[d]).forEach(d => put(d, "Workout done"));
+    Object.entries(S.learn).forEach(([d, l]) => l.forEach(x => put(d, "Learned: " + x)));
+    S.tasks.filter(x => x.done).forEach(x => put(x.done, (x.build ? "Built: " : "Done: ") + x.text));
+    Object.entries(S.answer).forEach(([m, x]) => x && put(shift(m, 6), "Sunday answer: " + x));
+    const list = Object.keys(days).sort().reverse().flatMap(d => {
+      const ul = el("ul"); ul.append(...days[d].map(x => { const li = el("li"); li.append(el("span", x)); return li; }));
+      return [el("h2", nice(d)), ul];
+    });
+    $("history").replaceChildren(...(list.length ? list : [el("p", "Nothing yet", "soft")]));
+  }
+  if (tab === "settings") {
+    if (document.activeElement !== $("days")) $("days").value = S.days;
+    if (document.activeElement !== $("question")) $("question").value = S.question;
+  }
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current"));
+  b.setAttribute("aria-current", "page"); draw(); scrollTo(0, 0);
+});
+$("cW").onclick = () => { if (!sunday(today())) change(() => S.workout[today()] = !S.workout[today()]); };
+$("cL").onclick = () => $("learnIn").focus();
+$("cB").onclick = () => { $("isBuild").setAttribute("aria-pressed", "true"); $("taskIn").focus(); };
+$("isBuild").onclick = () => $("isBuild").setAttribute("aria-pressed", String($("isBuild").getAttribute("aria-pressed") !== "true"));
+document.querySelectorAll("form[data-add]").forEach(f => f.onsubmit = e => {
+  e.preventDefault();
+  const input = f.querySelector("input,textarea"), text = input.value.trim(), kind = f.dataset.add, t = today();
+  if (!text && kind !== "answer") return;
+  change(() => {
+    if (kind === "learn") (S.learn[t] = S.learn[t] || []).push(text);
+    else if (kind === "answer") S.answer[monday(t)] = text;
+    else { S.tasks.push({ text, build: $("isBuild").getAttribute("aria-pressed") === "true", done: null }); $("isBuild").setAttribute("aria-pressed", "false"); }
+  });
+  if (kind === "answer") input.blur(); else input.value = "";
+});
+$("days").onchange = () => change(() => S.days = Math.min(7, Math.max(1, Math.round(+$("days").value) || 5)));
+$("question").onchange = () => change(() => S.question = $("question").value.trim() || "What made me proud?");
+$("editQ").onclick = () => { document.querySelector("[data-tab=settings]").click(); $("question").focus(); };
+$("save").onclick = () => {
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" }));
+  a.download = `habits-backup-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("load").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; $("file").value = "";
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    const obj = o => o && typeof o === "object" && !Array.isArray(o);
+    if (!Array.isArray(d.tasks) || !obj(d.learn) || !obj(d.workout) || !obj(d.answer) || !Object.values(d.learn).every(Array.isArray)) throw 0;
+    if (confirm("Replace everything on this phone with this backup?")) change(() => S = { ...fresh(), ...d });
+  } catch (e) { alert("This file is not a habits backup."); }
+};
+document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
+setInterval(() => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) draw(); }, 60000);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+draw();
+</script>
+</body>
+</html>
