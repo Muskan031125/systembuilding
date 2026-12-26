@@ -44,12 +44,35 @@ nav button[aria-current=page]{color:var(--c);font-weight:700}
 .wide{width:100%;background:var(--box);border:1px solid var(--line);border-radius:12px;margin-top:8px}
 [hidden]{display:none!important}
 #sunday{margin-bottom:20px}
+#chal{margin-bottom:14px}
+#chal .card{border:1px solid var(--line)}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.head b{overflow-wrap:anywhere}
+.seg{display:flex;gap:8px;margin-top:8px}.seg button{flex:1;border:1px solid var(--line);border-radius:12px;color:var(--soft)}
+.seg button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#06121a;font-weight:700}
+.rule{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);min-height:54px;padding:4px 0}
+.rule>span{flex:1;min-width:0;overflow-wrap:anywhere}.rule small{display:block;color:var(--soft)}
+.rule.ok>span{color:var(--g)}.rule.over>span,.rule.over small{color:#ff6b6b}
+.step{width:44px;flex:none;border:1px solid var(--line);border-radius:12px;font-size:22px}
+.rule input[type=number]{width:62px;flex:none;text-align:center;padding:8px 4px}
+.rule.over input{border-color:#ff6b6b}
+.note{margin-top:8px;color:var(--o);font-size:14px}
+.dots{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;margin:10px 0}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--line)}
+.dots i.ok{background:var(--g)}.dots i.miss{background:#ff6b6b}.dots i.rest{opacity:.4}.dots i.now{outline:2px solid var(--ink)}
+select{font:inherit;color:var(--ink);background:var(--box);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:46px;width:100%}
+label{display:block;margin-top:14px;font-size:14px;color:var(--soft)}
+label input,label select{margin-top:4px;color:var(--ink);font-size:16px}
+label.check{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:4px}label.check input{width:22px;height:22px;margin:0}
+.edit{margin-top:10px}.edit>*{margin-top:8px}
+.main{width:100%;margin-top:16px;min-height:50px}
 </style>
 </head>
 <body>
 <header><h1 id="title">Today</h1><span class="soft" id="streak"></span></header>
 
 <main id="today">
+  <div id="chal"></div>
   <div id="sunday" hidden>
     <h2>Growth this week</h2>
     <div class="card" id="growth"></div>
@@ -70,6 +93,23 @@ nav button[aria-current=page]{color:var(--c);font-weight:700}
   <ul id="tasks"></ul>
   <h2>This week</h2>
   <div class="week" id="week"></div>
+</main>
+
+<main id="editor" hidden>
+  <form id="cform">
+    <label>Challenge name<input type="text" id="cName" placeholder="7 days: learn and create" autocomplete="off" maxlength="60"></label>
+    <label>Number of days<input type="number" id="cDays" min="1" max="365" inputmode="numeric"></label>
+    <label>Rest day<select id="cRest"><option value="none">No rest day</option><option value="sunday">Sunday</option></select></label>
+    <label>If I miss a day<select id="cMiss"><option value="restart">Start again from Day 1</option><option value="continue">Continue</option></select></label>
+    <p class="soft" id="cFixed" hidden>Rest day and miss rule stay fixed until this challenge ends. Other changes apply from today.</p>
+    <h2>My rules</h2>
+    <div id="cRules"></div>
+    <button type="button" class="wide" id="cAdd">+ Add rule</button>
+    <p class="note" id="cErr" role="alert"></p>
+    <button class="go main">Save challenge</button>
+    <button type="button" class="wide" id="cCancel">Cancel</button>
+    <button type="button" class="wide" id="cEnd">End this challenge</button>
+  </form>
 </main>
 
 <main id="history" hidden></main>
@@ -94,7 +134,7 @@ nav button[aria-current=page]{color:var(--c);font-weight:700}
 
 <script>
 const KEY = "three-habits-v1", $ = id => document.getElementById(id);
-const fresh = () => ({ days: 5, question: "What made me proud?", workout: {}, learn: {}, tasks: [], answer: {} });
+const fresh = () => ({ days: 5, question: "What made me proud?", workout: {}, learn: {}, tasks: [], answer: {}, challenge: null, past: [] });
 let S = fresh();
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); $("warn").hidden = true; } catch (e) { $("warn").hidden = false; } };
@@ -108,7 +148,7 @@ const sunday = k => date(k).getDay() === 0;
 const nice = k => date(k).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 const did = {
-  workout: d => !!S.workout[d],
+  workout: d => !!S.workout[d] || !!(S.challenge && rulesOn(d).some(r => r.workout && ruleMet(r, d))),
   learn: d => !!(S.learn[d] && S.learn[d].length),
   build: d => S.tasks.some(t => t.build && t.done === d)
 };
@@ -141,12 +181,177 @@ function lessonRow(d, x) {
   return li;
 }
 
+// ---- challenge ----
+let view = "today", editing = false, sig = "";
+const rulesOn = d => S.challenge.rules.filter(r => r.from <= d && (!r.to || r.to >= d));
+const val = (r, d) => (S.challenge.log[d] || {})[r.id];
+const ruleMet = (r, d) => { const v = val(r, d); return r.type === "tick" ? v === 1 : v != null && (r.type === "min" ? v >= r.target : v <= r.target); };
+const resting = d => S.challenge.rest === "sunday" && sunday(d);
+const dayMet = d => resting(d) || rulesOn(d).every(r => ruleMet(r, d));
+const between = (a, b) => Math.round((date(b) - date(a)) / 864e5);
+// a day can be fixed until the end of the next day; only then does a miss count
+function status() {
+  const c = S.challenge, t = today(), last = shift(t, -2);
+  let from = c.start;
+  if (c.miss === "restart") for (let d = c.start; d <= last; d = shift(d, 1)) {
+    if (!dayMet(d)) from = shift(d, 1);
+    else if (between(from, d) + 1 >= c.days) break;
+  }
+  const end = shift(from, c.days - 1);
+  let met = 0;
+  for (let d = from; d <= end && d <= t; d = shift(d, 1)) if (dayMet(d)) met++;
+  const over = t >= shift(end, 2) || (t >= end && dayMet(end) && (c.miss === "continue" || met === c.days));
+  return { from, end, met, over, day: Math.min(c.days, between(from, t) + 1), again: from !== c.start };
+}
+function setVal(r, d, v) {
+  const log = S.challenge.log[d] = S.challenge.log[d] || {};
+  if (v == null) delete log[r.id]; else log[r.id] = v;
+  save(); draw();
+}
+function ruleRow(r, d) {
+  const row = el("div", null, "rule"), name = el("span", r.text);
+  if (r.type === "tick") {
+    const b = btn("○", "tick", r.text, () => setVal(r, d, val(r, d) === 1 ? null : 1));
+    row.append(b, name);
+  } else {
+    name.append(el("small", (r.type === "min" ? "At least " : "At most ") + r.target));
+    const input = el("input"); input.type = "number"; input.min = 0; input.step = "any"; input.inputMode = "decimal";
+    input.setAttribute("aria-label", r.text); input.placeholder = "–";
+    input.oninput = () => setVal(r, d, input.value === "" ? null : Math.max(0, +input.value));
+    const step = n => { const v = val(r, d); input.blur(); setVal(r, d, v == null ? Math.max(0, n) : Math.max(0, Math.round((v + n) * 100) / 100)); };
+    const minus = btn("−", "step", "Less " + r.text, () => step(-1)), plus = btn("+", "step", "More " + r.text, () => step(1));
+    row.append(name, minus, input, plus);
+  }
+  row.update = () => {
+    const v = val(r, d), ok = ruleMet(r, d);
+    row.classList.toggle("ok", ok); row.classList.toggle("over", r.type === "max" && v > r.target);
+    if (r.type === "tick") { const b = row.querySelector(".tick"); b.textContent = ok ? "✓" : "○"; b.setAttribute("aria-pressed", ok); }
+    else { const i = row.querySelector("input"); if (document.activeElement !== i) i.value = v == null ? "" : v; }
+  };
+  return row;
+}
+function finish(completed) {
+  const c = S.challenge, st = status();
+  change(() => {
+    S.past.push({ name: c.name, days: c.days, met: st.met, start: st.from, ended: today(), completed });
+    // keep workout days that came from challenge rules
+    for (const d in c.log) if (did.workout(d)) S.workout[d] = true;
+    S.challenge = null;
+  });
+}
+function drawChallenge() {
+  const box = $("chal"), c = S.challenge, t = today();
+  if (!c) {
+    if (sig !== "none") { box.replaceChildren(btn("+ New challenge", "wide", "New challenge", () => openEditor())); sig = "none"; }
+    return;
+  }
+  const st = status(), y = shift(t, -1), canFix = y >= st.from && y <= st.end && !st.over;
+  if (!canFix) view = "today";
+  const d = view === "yesterday" ? y : t;
+  const list = d <= st.end && !resting(d) && !st.over ? rulesOn(d) : [];
+  const next = JSON.stringify([d, canFix, st.over, list]);
+  if (next !== sig) {
+    sig = next;
+    const card = el("div", null, "card"), head = el("div", null, "head");
+    head.append(el("b"), btn("Edit", "tag", "Edit challenge", () => openEditor(c)));
+    card.append(head, el("p", null, "soft info"));
+    if (canFix) {
+      const seg = el("div", null, "seg");
+      for (const [v, label] of [["today", "Today"], ["yesterday", "Yesterday"]]) {
+        const b = btn(label, "", label, () => { view = v; draw(); }); b.setAttribute("aria-pressed", view === v); seg.append(b);
+      }
+      card.append(seg, el("p", null, "note fix"));
+    }
+    const rows = el("div", null, "rows"); rows.append(...list.map(r => ruleRow(r, d)));
+    card.append(rows, el("div", null, "dots"), el("p", null, "soft sum"));
+    if (st.over) card.append(btn("Save to History", "go main", "Save to History", () => finish(st.met === c.days)));
+    box.replaceChildren(card);
+  }
+  box.querySelector(".head b").textContent = c.name;
+  box.querySelector(".info").textContent = st.over ? (st.met === c.days ? "Challenge complete! 🎉" : "Challenge over") :
+    `Day ${st.day} of ${c.days}` + (st.again ? " · started again" : "") + (resting(d) ? " · rest day" : "");
+  const fix = box.querySelector(".fix");
+  if (fix) fix.textContent = dayMet(y) ? "" : view === "yesterday" ? "Fix yesterday before tonight ends." : "Yesterday is not complete. You can still fix it.";
+  box.querySelectorAll(".rule").forEach(r => r.update());
+  const dots = [];
+  for (let i = 0; i < c.days; i++) {
+    const x = shift(st.from, i), dot = el("i");
+    if (resting(x)) dot.className = "rest";
+    else if (x <= t && dayMet(x)) dot.className = "ok";
+    else if (x < y || (st.over && x <= t)) dot.className = "miss";
+    if (x === t) dot.classList.add("now");
+    dots.push(dot);
+  }
+  box.querySelector(".dots").replaceChildren(...dots);
+  box.querySelector(".dots").setAttribute("aria-label", `${st.met} of ${c.days} days complete`);
+  box.querySelector(".sum").textContent = (list.length ? `${list.filter(r => ruleMet(r, d)).length} of ${list.length} rules done · ` : "") + `${st.met} ${st.met === 1 ? "day" : "days"} complete`;
+}
+
+function editRow(r) {
+  const w = el("div", null, "card edit");
+  w.innerHTML = `<input type="text" class="rText" placeholder="Rule, for example: Read pages" maxlength="80" aria-label="Rule">
+    <select class="rType" aria-label="Rule type"><option value="tick">Tick (done or not)</option><option value="min">At least (number)</option><option value="max">At most (limit)</option></select>
+    <input type="number" class="rTarget" min="0" step="any" inputmode="decimal" placeholder="Number" aria-label="Number">
+    <label class="check"><input type="checkbox" class="rWork">Also counts as my workout</label>`;
+  const q = c => w.querySelector(c);
+  if (r) { w.dataset.id = r.id; q(".rText").value = r.text; q(".rType").value = r.type; q(".rTarget").value = r.type === "tick" ? "" : r.target; q(".rWork").checked = !!r.workout; }
+  const show = () => q(".rTarget").hidden = q(".rType").value === "tick";
+  q(".rType").onchange = show; show();
+  w.append(btn("Remove rule", "wide", "Remove rule", () => w.remove()));
+  return w;
+}
+function openEditor(c) {
+  editing = true; $("cErr").textContent = "";
+  $("cName").value = c ? c.name : ""; $("cDays").value = c ? c.days : 7;
+  $("cRest").value = c ? c.rest : "none"; $("cMiss").value = c ? c.miss : "restart";
+  $("cRest").disabled = $("cMiss").disabled = !!c; $("cFixed").hidden = $("cEnd").hidden = !c;
+  $("cRules").replaceChildren(...(c ? rulesOn(today()).map(editRow) : [editRow()]));
+  draw(); scrollTo(0, 0);
+}
+const closeEditor = () => { editing = false; view = "today"; sig = ""; draw(); scrollTo(0, 0); };
+function saveChallenge(e) {
+  e.preventDefault();
+  const name = $("cName").value.trim(), days = Math.round(+$("cDays").value), t = today();
+  const rows = [...$("cRules").children].filter(w => w.querySelector(".rText").value.trim());
+  const rules = rows.map((w, i) => {
+    const q = c => w.querySelector(c), type = q(".rType").value;
+    return { id: w.dataset.id || "r" + Date.now().toString(36) + i, text: q(".rText").value.trim(), type,
+      target: type === "tick" ? 0 : q(".rTarget").value === "" ? NaN : +q(".rTarget").value, workout: q(".rWork").checked };
+  });
+  const error = !name ? "Give your challenge a name." : !(days >= 1 && days <= 365) ? "Days must be from 1 to 365." :
+    !rules.length ? "Add at least one rule." : rules.some(r => !(r.target >= 0)) ? "Write a number for each limit or target." : "";
+  if (error) { $("cErr").textContent = error; return; }
+  change(() => {
+    let c = S.challenge;
+    if (!c) c = S.challenge = { name, days, start: t, rest: $("cRest").value, miss: $("cMiss").value, rules: [], log: {} };
+    c.name = name; c.days = days;
+    // edits start today; older days keep the rule they had
+    const y = shift(t, -1), next = [];
+    for (const old of c.rules) {
+      if (old.to && old.to < t) { next.push(old); continue; }
+      const now = rules.find(r => r.id === old.id);
+      const same = now && ["text", "type", "target", "workout"].every(k => now[k] === old[k]);
+      if (same) next.push(old);
+      else {
+        if (old.from < t) next.push({ ...old, to: y });
+        if (now) next.push({ ...now, from: t, to: null });
+        if (now && now.type !== old.type && c.log[t]) delete c.log[t][old.id];
+      }
+    }
+    for (const r of rules) if (!c.rules.some(old => old.id === r.id)) next.push({ ...r, from: t, to: null });
+    c.rules = next;
+  });
+  closeEditor();
+}
+
 function draw() {
   const t = today(), mon = monday(t), sun = sunday(t), n = streak();
   const tab = document.querySelector("nav [aria-current]").dataset.tab;
-  $("title").textContent = tab === "history" ? "History" : tab === "settings" ? "Settings" : sun ? "Reflection day" : "Today";
+  $("title").textContent = editing ? (S.challenge ? "Edit challenge" : "New challenge") : tab === "history" ? "History" : tab === "settings" ? "Settings" : sun ? "Reflection day" : "Today";
   $("streak").textContent = n + " day streak";
-  for (const m of ["today", "history", "settings"]) $(m).hidden = m !== tab;
+  for (const m of ["today", "history", "settings"]) $(m).hidden = editing || m !== tab;
+  $("editor").hidden = !editing;
+  if (!editing) drawChallenge();
 
   const build = sum("build", mon);
   const col = (id, text, on) => { $(id).querySelector("b").textContent = text; $(id).classList.toggle("on", on); };
@@ -193,6 +398,11 @@ function draw() {
       const ul = el("ul"); ul.append(...days[d].map(x => { const li = el("li"); li.append(el("span", x)); return li; }));
       return [el("h2", nice(d)), ul];
     });
+    if (S.past.length) {
+      const ul = el("ul");
+      ul.append(...[...S.past].reverse().map(p => { const li = el("li"); li.append(el("span", `${p.completed ? "🏆 " : ""}${p.name}: ${p.met} of ${p.days} days (ended ${nice(p.ended)})`)); return li; }));
+      list.unshift(el("h2", "Challenges"), ul);
+    }
     $("history").replaceChildren(...(list.length ? list : [el("p", "Nothing yet", "soft")]));
   }
   if (tab === "settings") {
@@ -203,9 +413,13 @@ function draw() {
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current"));
-  b.setAttribute("aria-current", "page"); draw(); scrollTo(0, 0);
+  b.setAttribute("aria-current", "page"); editing = false; sig = ""; draw(); scrollTo(0, 0);
 });
 $("cW").onclick = () => { if (!sunday(today())) change(() => S.workout[today()] = !S.workout[today()]); };
+$("cform").onsubmit = saveChallenge;
+$("cAdd").onclick = () => $("cRules").append(editRow());
+$("cCancel").onclick = closeEditor;
+$("cEnd").onclick = () => { if (confirm("End this challenge? It will be saved in History.")) { finish(false); closeEditor(); } };
 $("cL").onclick = () => $("learnIn").focus();
 $("cB").onclick = () => { $("isBuild").setAttribute("aria-pressed", "true"); $("taskIn").focus(); };
 $("isBuild").onclick = () => $("isBuild").setAttribute("aria-pressed", String($("isBuild").getAttribute("aria-pressed") !== "true"));
@@ -234,8 +448,9 @@ $("file").onchange = async () => {
   try {
     const d = JSON.parse(await f.text());
     const obj = o => o && typeof o === "object" && !Array.isArray(o);
-    if (!Array.isArray(d.tasks) || !obj(d.learn) || !obj(d.workout) || !obj(d.answer) || !Object.values(d.learn).every(Array.isArray)) throw 0;
-    if (confirm("Replace everything on this phone with this backup?")) change(() => S = { ...fresh(), ...d });
+    if (!Array.isArray(d.tasks) || !obj(d.learn) || !obj(d.workout) || !obj(d.answer) || !Object.values(d.learn).every(Array.isArray) ||
+      (d.challenge && !(Array.isArray(d.challenge.rules) && obj(d.challenge.log) && d.challenge.days >= 1 && d.challenge.days <= 365)) || (d.past && !Array.isArray(d.past))) throw 0;
+    if (confirm("Replace everything on this phone with this backup?")) change(() => { S = { ...fresh(), ...d }; sig = ""; });
   } catch (e) { alert("This file is not a habits backup."); }
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
