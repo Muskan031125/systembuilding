@@ -78,7 +78,8 @@ label.check{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:
     <div class="card" id="growth"></div>
     <h2 id="qText" style="white-space:pre-line"></h2>
     <button type="button" class="wide" id="editQ">Edit my questions</button>
-    <form class="add" data-add="answer"><textarea id="answer" rows="4" placeholder="Write your answer"></textarea><button class="go">Save</button></form>
+    <form class="add" data-add="answer"><textarea id="answer" rows="4" placeholder="Write your answer"></textarea><button class="go" id="aSave">Save</button></form>
+    <p class="soft" id="aNote" role="status"></p>
   </div>
   <div class="cols">
     <button class="col" id="cW" style="color:var(--g)"><span>Workout</span><b></b></button>
@@ -432,8 +433,11 @@ document.querySelectorAll("form[data-add]").forEach(f => f.onsubmit = e => {
     else if (kind === "answer") S.answer[monday(t)] = text;
     else { S.tasks.push({ text, build: $("isBuild").getAttribute("aria-pressed") === "true", done: null }); $("isBuild").setAttribute("aria-pressed", "false"); }
   });
-  if (kind === "answer") input.blur(); else input.value = "";
+  if (kind === "answer") { input.blur(); showSaved(); } else input.value = "";
 });
+// the Sunday answer is saved while typing, so it is never lost
+const showSaved = () => { $("aNote").textContent = $("warn").hidden ? "Saved ✓ You can also see it in History." : "Not saved. Phone storage may be full or blocked."; };
+$("answer").oninput = () => { S.answer[monday(today())] = $("answer").value; save(); showSaved(); };
 $("days").onchange = () => change(() => S.days = Math.min(7, Math.max(1, Math.round(+$("days").value) || 5)));
 $("question").onchange = () => change(() => S.question = $("question").value.trim() || "What made me proud?");
 $("editQ").onclick = () => { document.querySelector("[data-tab=settings]").click(); $("question").focus(); };
