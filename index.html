@@ -110,7 +110,8 @@ label.check{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:
         <label>My promise<textarea id="pLineIn" rows="3" maxlength="200"></textarea></label>
         <button type="button" class="wide" id="pPick">📷 Add my photo</button>
         <button type="button" class="wide" id="pDrop">Use the cute picture</button>
-        <input type="file" id="pFile" accept="image/*" hidden>
+        <small>Your phone will ask where to pick from. Choose your Gallery or Files.</small>
+        <input type="file" id="pFile" hidden>
       </div>
     </div>
   </section>
@@ -562,6 +563,8 @@ $("pDrop").onclick = () => setPromise({ photo: "" });
 $("pFile").onchange = async () => {
   const f = $("pFile").files[0]; $("pFile").value = "";
   if (!f) return;
+  // any file can be picked now, so stop big or wrong files early
+  if (f.size > 25 * 1024 * 1024) { alert("That file is too big. Pick a photo."); return; }
   try {
     // shrink to a small square so it fits in phone storage and cloud save
     const img = await createImageBitmap(f), side = Math.min(img.width, img.height), c = el("canvas");
