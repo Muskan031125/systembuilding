@@ -46,6 +46,15 @@ nav button[aria-current=page]{color:var(--c);font-weight:700}
 #undo button{color:var(--c);font-weight:700;padding:0 12px}
 input[type=date]{color-scheme:dark;background:var(--box);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:46px;width:100%}
 [hidden]{display:none!important}
+#promise{position:relative;text-align:center;margin:44px 0 20px}
+#pPic{position:absolute;left:50%;top:-44px;transform:translateX(-50%);width:92px;height:92px;border-radius:50%;padding:4px;background:conic-gradient(#a6ff4d,#38e1ff,#ff9ec4,#ffab40,#a6ff4d);z-index:1}
+#pPic>*{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#ffe3ee}
+.pbox{background:linear-gradient(160deg,#2b2350,#1b2440 55%,#33223f);border:2px solid #ff9ec4;border-radius:28px;padding:56px 18px 14px;box-shadow:0 0 24px -6px #ff9ec4}
+#pName{font:700 24px/1.2 "Comic Sans MS","Comic Neue",cursive,system-ui;color:#ffd1e3}
+.pbox small{display:block;color:var(--soft)}
+#pLine{margin:12px 0 4px;background:#fff7fb;color:#2b1b3a;border-radius:20px;padding:16px 14px;font:700 19px/1.45 "Comic Sans MS","Comic Neue",cursive,system-ui;overflow-wrap:anywhere;white-space:pre-line}
+.pbox .link{color:var(--soft);font-size:14px;padding:0 12px}
+#pForm{text-align:left}#pForm>button{margin-top:8px}
 #sunday{margin-bottom:20px}
 #chal{margin-bottom:14px}
 #chal .card{border:1px solid var(--line)}
@@ -75,6 +84,36 @@ label.check{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:
 <header><h1 id="title">Today</h1><span class="soft" id="streak"></span></header>
 
 <main id="today">
+  <section id="promise">
+    <div id="pPic">
+      <svg id="pKid" viewBox="0 0 100 100" role="img" aria-label="A cute little girl">
+        <rect width="100" height="100" fill="#ffe3ee"/>
+        <circle cx="24" cy="30" r="13" fill="#4a2c2a"/><circle cx="76" cy="30" r="13" fill="#4a2c2a"/>
+        <path d="M22 100q4-22 28-22t28 22z" fill="#38bfe0"/>
+        <circle cx="50" cy="52" r="30" fill="#f4c29a"/>
+        <path d="M20 52C18 28 32 18 50 18s32 10 30 34C70 46 62 40 56 30 48 42 34 50 20 52z" fill="#4a2c2a"/>
+        <circle cx="39" cy="56" r="4" fill="#2b1b1b"/><circle cx="61" cy="56" r="4" fill="#2b1b1b"/>
+        <circle cx="40.4" cy="54.6" r="1.4" fill="#fff"/><circle cx="62.4" cy="54.6" r="1.4" fill="#fff"/>
+        <circle cx="31" cy="65" r="5" fill="#ff8fae" opacity=".7"/><circle cx="69" cy="65" r="5" fill="#ff8fae" opacity=".7"/>
+        <path d="M41 66q9 10 18 0z" fill="#a3344a"/>
+        <path d="M24 17l-7-6v12zM24 17l7-6v12zM76 17l-7-6v12zM76 17l7-6v12z" fill="#ff5d93"/>
+      </svg>
+      <img id="pImg" alt="My photo" hidden>
+    </div>
+    <div class="pbox">
+      <p id="pName"></p>
+      <small>promised herself 💗</small>
+      <p id="pLine"></p>
+      <button type="button" class="link" id="pEdit" aria-expanded="false">✏️ Edit</button>
+      <div id="pForm" hidden>
+        <label>My name<input type="text" id="pNameIn" maxlength="30"></label>
+        <label>My promise<textarea id="pLineIn" rows="3" maxlength="200"></textarea></label>
+        <button type="button" class="wide" id="pPick">📷 Add my photo</button>
+        <button type="button" class="wide" id="pDrop">Use the cute picture</button>
+        <input type="file" id="pFile" accept="image/*" hidden>
+      </div>
+    </div>
+  </section>
   <div id="chal"></div>
   <div id="sunday" hidden>
     <h2>Growth this week</h2>
@@ -144,7 +183,7 @@ label.check{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:
 
 <script>
 const KEY = "three-habits-v1", $ = id => document.getElementById(id);
-const fresh = () => ({ days: 5, question: "What made me proud?", workout: {}, learn: {}, tasks: [], answer: {}, challenge: null, past: [] });
+const fresh = () => ({ days: 5, question: "What made me proud?", workout: {}, learn: {}, tasks: [], answer: {}, challenge: null, past: [], promise: { name: "Muskan", line: "From today, I keep every promise I make to myself. 🌱", photo: "" } });
 let S = fresh();
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
 let cloud = null;
@@ -361,7 +400,17 @@ function saveChallenge(e) {
   closeEditor();
 }
 
+function drawPromise() {
+  const p = { ...fresh().promise, ...S.promise };
+  $("pName").textContent = p.name; $("pLine").textContent = p.line;
+  const own = /^data:image\//.test(p.photo);
+  if (own && $("pImg").getAttribute("src") !== p.photo) $("pImg").src = p.photo;
+  $("pImg").hidden = !own; $("pKid").style.display = own ? "none" : ""; $("pDrop").hidden = !own;
+  for (const [id, v] of [["pNameIn", p.name], ["pLineIn", p.line]]) if (document.activeElement !== $(id)) $(id).value = v;
+}
+
 function draw() {
+  drawPromise();
   const t = today(), mon = monday(t), sun = sunday(t), n = streak();
   const tab = document.querySelector("nav [aria-current]").dataset.tab;
   $("title").textContent = editing ? (S.challenge ? "Edit challenge" : "New challenge") : tab === "history" ? "History" : tab === "settings" ? "Settings" : sun ? "Reflection day" : "Today";
@@ -501,6 +550,26 @@ $("cloudBtn").onclick = () => cloud && cloud.toggle();
 $("restoreBtn").onclick = () => { if (cloud && $("restoreDay").value) cloud.restore($("restoreDay").value); };
 addEventListener("online", () => { connect(); if (cloud) cloud.changed(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && cloud) cloud.flush(); });
+const setPromise = part => change(() => S.promise = { ...fresh().promise, ...S.promise, ...part });
+$("pEdit").onclick = () => {
+  const open = $("pForm").hidden; $("pForm").hidden = !open;
+  $("pEdit").setAttribute("aria-expanded", open); $("pEdit").textContent = open ? "✓ Done" : "✏️ Edit";
+};
+$("pNameIn").onchange = () => setPromise({ name: $("pNameIn").value.trim() || "Muskan" });
+$("pLineIn").onchange = () => setPromise({ line: $("pLineIn").value.trim() || fresh().promise.line });
+$("pPick").onclick = () => $("pFile").click();
+$("pDrop").onclick = () => setPromise({ photo: "" });
+$("pFile").onchange = async () => {
+  const f = $("pFile").files[0]; $("pFile").value = "";
+  if (!f) return;
+  try {
+    // shrink to a small square so it fits in phone storage and cloud save
+    const img = await createImageBitmap(f), side = Math.min(img.width, img.height), c = el("canvas");
+    c.width = c.height = 320;
+    c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 320, 320);
+    setPromise({ photo: c.toDataURL("image/jpeg", 0.8) });
+  } catch (e) { alert("That picture could not be opened. Try another one."); }
+};
 draw();
 connect();
 </script>
