@@ -1,4 +1,4 @@
-const C = "habits-v4", F = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const C = "habits-v5", F = ["./", "index.html", "cloud.js", "firebase-config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(C).then(c => c.addAll(F.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 // remove copies saved by older versions, so they are never shown again
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("habits-") && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));

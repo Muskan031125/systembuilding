@@ -1,0 +1,11 @@
+// Paste into Firebase > Firestore Database > Rules, with your own Gmail, then Publish.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email == "your-gmail@gmail.com";
+    }
+  }
+}

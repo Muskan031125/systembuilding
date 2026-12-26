@@ -42,6 +42,9 @@ nav button{flex:1;max-width:160px;color:var(--soft);min-height:56px}
 nav button[aria-current=page]{color:var(--c);font-weight:700}
 .card{background:var(--box);border-radius:16px;padding:12px}
 .wide{width:100%;background:var(--box);border:1px solid var(--line);border-radius:12px;margin-top:8px}
+#undo{position:fixed;left:16px;right:16px;bottom:72px;max-width:448px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;background:var(--box);border:1px solid var(--line);border-radius:12px;padding:4px 14px}
+#undo button{color:var(--c);font-weight:700;padding:0 12px}
+input[type=date]{color-scheme:dark;background:var(--box);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:46px;width:100%}
 [hidden]{display:none!important}
 #sunday{margin-bottom:20px}
 #chal{margin-bottom:14px}
@@ -118,14 +121,20 @@ label.check{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:
 <main id="settings" hidden>
   <h2>Build days a week</h2><input type="number" id="days" min="1" max="7">
   <h2>Sunday questions</h2><textarea id="question" rows="5" placeholder="One question on each line"></textarea>
-  <h2>Backup</h2>
-  <p class="soft">Your entries stay only on this phone. Save a backup often.</p>
+  <h2>Cloud save</h2>
+  <p class="soft" id="cloudStatus" role="status">Not connected yet. Entries are only on this phone.</p>
+  <button class="wide" id="cloudBtn" hidden>Sign in with Google</button>
+  <div id="cloudRestore" hidden><label>Bring back an earlier day<input type="date" id="restoreDay"></label><button class="wide" id="restoreBtn">Restore that day</button></div>
+  <h2>Backup file</h2>
+  <p class="soft">An extra copy that you keep yourself.</p>
   <button class="wide" id="save">Save backup</button>
   <button class="wide" id="load">Restore backup</button>
   <input type="file" id="file" accept="application/json,.json" hidden>
 </main>
 
 <p class="soft" id="warn" role="alert" hidden>Could not save. Phone storage may be full or blocked.</p>
+
+<div id="undo" hidden><span>Removed</span><button type="button" id="undoBtn">Undo</button></div>
 
 <nav>
   <button data-tab="today" aria-current="page">Today</button>
@@ -138,7 +147,9 @@ const KEY = "three-habits-v1", $ = id => document.getElementById(id);
 const fresh = () => ({ days: 5, question: "What made me proud?", workout: {}, learn: {}, tasks: [], answer: {}, challenge: null, past: [] });
 let S = fresh();
 try { S = { ...S, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); $("warn").hidden = true; } catch (e) { $("warn").hidden = false; } };
+let cloud = null;
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); $("warn").hidden = true; } catch (e) { $("warn").hidden = false; } };
+const save = () => { S.updated = Date.now(); keep(); if (cloud) cloud.changed(); };
 
 const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const date = k => new Date(k + "T12:00");
@@ -169,16 +180,21 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 function btn(text, cls, label, fn) { const b = el("button", text, cls); b.type = "button"; b.setAttribute("aria-label", label); b.onclick = fn; return b; }
 const change = fn => { fn(); save(); draw(); };
 
+let undoFn = null, undoTimer = null;
+function offerUndo(fn) {
+  undoFn = fn; $("undo").hidden = false; clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => $("undo").hidden = true, 8000);
+}
 function taskRow(t) {
   const li = el("li", null, t.done ? "done" : "");
   const tick = btn(t.done ? "✓" : "○", "tick", (t.done ? "Undo " : "Finish ") + t.text, () => change(() => t.done = t.done ? null : today()));
   if (t.build) tick.style.color = "var(--o)";
-  li.append(tick, el("span", t.text), btn("×", "del", "Remove " + t.text, () => { if (confirm("Remove this task?")) change(() => S.tasks = S.tasks.filter(x => x !== t)); }));
+  li.append(tick, el("span", t.text), btn("×", "del", "Remove " + t.text, () => { const i = S.tasks.indexOf(t); change(() => S.tasks.splice(i, 1)); offerUndo(() => S.tasks.splice(i, 0, t)); }));
   return li;
 }
 function lessonRow(d, x) {
   const li = el("li"); const s = el("span", x);
-  li.append(el("b", "•"), s, btn("×", "del", "Remove " + x, () => { if (confirm("Remove this learning?")) change(() => { S.learn[d].splice(S.learn[d].indexOf(x), 1); }); }));
+  li.append(el("b", "•"), s, btn("×", "del", "Remove " + x, () => { const i = S.learn[d].indexOf(x); change(() => { S.learn[d].splice(i, 1); }); offerUndo(() => (S.learn[d] = S.learn[d] || []).splice(i, 0, x)); }));
   return li;
 }
 
@@ -461,7 +477,32 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) draw
 setInterval(() => { if (!document.hidden && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) draw(); }, 60000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+$("undoBtn").onclick = () => { $("undo").hidden = true; if (undoFn) change(undoFn); undoFn = null; };
+
+// ---- cloud save (see cloud.js) ----
+const app = {
+  get: () => S,
+  replace: d => { S = { ...fresh(), ...d }; keep(); sig = ""; draw(); },
+  hasData: () => !!(Object.keys(S.workout).length || Object.keys(S.learn).length || S.tasks.length || Object.keys(S.answer).length || S.challenge || S.past.length),
+  status: t => $("cloudStatus").textContent = t,
+  button: t => { $("cloudBtn").textContent = t; $("cloudBtn").hidden = false; $("cloudRestore").hidden = t !== "Sign out"; },
+  day: () => today(),
+  backupFile: () => $("save").click()
+};
+let connecting = false;
+async function connect() {
+  if (cloud || connecting) return;
+  connecting = true;
+  try { cloud = await (await import("./cloud.js")).startCloud(app); }
+  catch (e) { app.status("Cloud is not reachable now. Entries are safe on this phone."); }
+  connecting = false;
+}
+$("cloudBtn").onclick = () => cloud && cloud.toggle();
+$("restoreBtn").onclick = () => { if (cloud && $("restoreDay").value) cloud.restore($("restoreDay").value); };
+addEventListener("online", () => { connect(); if (cloud) cloud.changed(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && cloud) cloud.flush(); });
 draw();
+connect();
 </script>
 </body>
 </html>
